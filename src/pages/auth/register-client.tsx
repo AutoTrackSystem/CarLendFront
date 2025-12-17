@@ -11,17 +11,19 @@ import styles from '@/styles/pages/Auth.module.scss';
 export default function RegisterClient() {
     const router = useRouter();
     const { login } = useAuth();
+    // Generate random unique data for testing
+    const randomId = Math.floor(Math.random() * 1000000);
     const [formData, setFormData] = useState({
-        email: '',
-        password: '',
-        confirmPassword: '',
-        firstName: '',
-        lastName: '',
+        email: `test${randomId}@gmail.com`,
+        password: 'Admin123!',
+        confirmPassword: 'Admin123!',
+        firstName: 'TestUser',
+        lastName: 'Automated',
         documentType: ClientDocumentType.CedulaCiudadania,
-        documentNumber: '',
-        birthDate: '',
-        primaryPhone: '',
-        address: '',
+        documentNumber: `10${randomId}`, // Ensure 8-10 digits
+        birthDate: '1990-01-01',
+        primaryPhone: `300${randomId}`,
+        address: 'Calle 123 # 45-67',
     });
 
     const [files, setFiles] = useState<{

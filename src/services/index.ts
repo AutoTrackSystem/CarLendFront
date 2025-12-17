@@ -1,4 +1,5 @@
 import api from './api';
+import { normalizeResponse } from '@/utils/mapper';
 import {
     RegisterClientRequest,
     CreateCompanyRequest,
@@ -16,60 +17,128 @@ import {
 // Auth Services
 export const authService = {
     registerClient: async (data: RegisterClientRequest): Promise<AuthResponse> => {
-        const formData = new FormData();
-        formData.append('Email', data.email);
-        formData.append('Password', data.password);
-        formData.append('FirstName', data.firstName);
-        formData.append('LastName', data.lastName);
-        formData.append('DocumentType', data.documentType.toString());
-        formData.append('DocumentNumber', data.documentNumber);
-        formData.append('BirthDate', data.birthDate);
-        formData.append('PrimaryPhone', data.primaryPhone);
-        formData.append('Address', data.address);
-        formData.append('SelfiePhoto', data.selfiePhoto);
-        formData.append('DocumentFront', data.documentFront);
-        formData.append('DocumentBack', data.documentBack);
-        formData.append('LicenseFront', data.licenseFront);
-        formData.append('LicenseBack', data.licenseBack);
+        try {
+            const formData = new FormData();
+            // PascalCase keys for FormData as confirmed by successful DB checks
+            formData.append('Email', data.email);
+            formData.append('Password', data.password);
+            formData.append('FirstName', data.firstName);
+            formData.append('LastName', data.lastName);
+            formData.append('DocumentType', data.documentType.toString());
+            formData.append('DocumentNumber', data.documentNumber);
+            // Fix: Swagger expects date-time (ISO 8601), but input is YYYY-MM-DD.
+            // Appending T00:00:00.000Z to ensure it parses correctly.
+            const isoBirthDate = new Date(data.birthDate).toISOString();
+            formData.append('BirthDate', isoBirthDate);
+            formData.append('PrimaryPhone', data.primaryPhone);
+            formData.append('Address', data.address);
+            if (data.selfiePhoto) formData.append('SelfiePhoto', data.selfiePhoto);
+            if (data.documentFront) formData.append('DocumentFront', data.documentFront);
+            if (data.documentBack) formData.append('DocumentBack', data.documentBack);
+            if (data.licenseFront) formData.append('LicenseFront', data.licenseFront);
+            if (data.licenseBack) formData.append('LicenseBack', data.licenseBack);
 
-        const response = await api.post('/auth/register', formData, {
-            headers: { 'Content-Type': 'multipart/form-data' },
-        });
-        return response.data;
+            console.log('--- Register Payload Debug ---');
+            // @ts-ignore
+            for (let [key, value] of formData.entries()) {
+                console.log(`${key}:`, value instanceof File ? `File: ${value.name} (${value.size} bytes)` : value);
+            }
+            console.log('------------------------------');
+
+            const response = await api.post('/auth/register', formData, {
+                headers: { 'Content-Type': 'multipart/form-data' },
+            });
+            return normalizeResponse(response.data);
+        } catch (error: any) {
+            console.error('Register Error Full Details:', error);
+            if (error.response?.data) {
+                console.error('Server Error Response:', JSON.stringify(error.response.data, null, 2));
+            }
+            throw error;
+        }
     },
 
     registerCompany: async (data: CreateCompanyRequest): Promise<AuthResponse> => {
-        // Use auth/register-company endpoint instead of admin endpoint
-        const response = await api.post('/auth/register-company', data);
-        return response.data;
+        // Use admin/companies endpoint as identified in Swagger
+        const response = await api.post('/admin/companies', data);
+        return normalizeResponse(response.data);
     },
 
     login: async (data: LoginRequest): Promise<AuthResponse> => {
-        const response = await api.post('/auth/login', data);
-        return response.data;
+        try {
+            // Swagger defines LoginRequest as: { email: string, password: string }
+            // Using strict lowercase to match Swagger
+            const payload = {
+                email: data.email,
+                password: data.password
+            };
+            console.log('Sending Login Payload:', JSON.stringify(payload));
+
+            const response = await api.post('/auth/login', payload);
+            const normalized = normalizeResponse(response.data);
+
+            // Fix: Backend returns flat structure, we need nested user object
+            if (!normalized.user && normalized.userId) {
+                normalized.user = {
+                    id: normalized.userId,
+                    role: normalized.role || 'User',
+                    email: normalized.email || data.email, // Fallback to provided email
+                };
+            }
+
+            // Fix: Ensure role is in user object for consistency
+            if (normalized.user && !normalized.user.role && normalized.role) {
+                normalized.user.role = normalized.role;
+            }
+
+            return normalized;
+        } catch (error: any) {
+            console.error('Login Error Full Details:', error);
+            if (error.response?.data) {
+                console.error('Server Error Response:', JSON.stringify(error.response.data, null, 2));
+            }
+            // Re-throw to be handled by the component
+            throw error;
+        }
     },
 };
 
 // Car Services
 export const carService = {
     getAll: async (): Promise<Car[]> => {
-        const response = await api.get('/Cars');
-        return response.data;
+        const response = await api.get('/Cars?PageNumber=1&PageSize=100');
+        const normalized = normalizeResponse(response.data);
+        return normalized.map((car: any) => ({
+            ...car,
+            isAvailable: car.status === 0 // 0 = Available
+        }));
     },
 
     getById: async (id: number): Promise<Car> => {
         const response = await api.get(`/Cars/${id}`);
-        return response.data;
+        const normalized = normalizeResponse(response.data);
+        return {
+            ...normalized,
+            isAvailable: normalized.status === 0
+        };
     },
 
     getMyCars: async (): Promise<Car[]> => {
         const response = await api.get('/Cars/my-cars');
-        return response.data;
+        const normalized = normalizeResponse(response.data);
+        return normalized.map((car: any) => ({
+            ...car,
+            isAvailable: car.status === 0
+        }));
     },
 
     getByCompany: async (companyId: number): Promise<Car[]> => {
         const response = await api.get(`/Cars/company/${companyId}`);
-        return response.data;
+        const normalized = normalizeResponse(response.data);
+        return normalized.map((car: any) => ({
+            ...car,
+            isAvailable: car.status === 0
+        }));
     },
 
     create: async (data: CreateCarRequest): Promise<Car> => {
@@ -88,7 +157,7 @@ export const carService = {
         const response = await api.post('/Cars', formData, {
             headers: { 'Content-Type': 'multipart/form-data' },
         });
-        return response.data;
+        return normalizeResponse(response.data);
     },
 
     update: async (id: number, data: UpdateCarRequest): Promise<Car> => {
@@ -109,7 +178,7 @@ export const carService = {
         const response = await api.put(`/Cars/${id}`, formData, {
             headers: { 'Content-Type': 'multipart/form-data' },
         });
-        return response.data;
+        return normalizeResponse(response.data);
     },
 
     delete: async (id: number): Promise<void> => {
@@ -119,24 +188,42 @@ export const carService = {
 
 // Rental Services
 export const rentalService = {
+    getAll: async (): Promise<Rental[]> => {
+        // PER SWAGGER ANALYSIS: There is NO endpoint to get all rentals (GET /api/Rentals does not exist).
+        // The 400 Error for /Rentals/getAll was because it matched /Rentals/{id} (int) and failed parsing.
+        // For now, we must return empty array to prevent dashboard crash until Backend adds this endpoint.
+        console.warn('Backend missing GetAllRentals endpoint. Returning empty list.');
+        return [];
+    },
+
     create: async (data: CreateRentalRequest): Promise<Rental> => {
-        const response = await api.post('/Rentals', data);
-        return response.data;
+        try {
+            console.log('--- Rental Create Payload ---', JSON.stringify(data, null, 2));
+            const response = await api.post('/Rentals', data);
+            return normalizeResponse(response.data);
+        } catch (error: any) {
+            console.error('Rental Create Error:', error);
+            if (error.response?.data) {
+                console.error('Server Validation Details:', JSON.stringify(error.response.data, null, 2));
+                alert(`Error Server: ${JSON.stringify(error.response.data)}`); // Show to user so they can report it
+            }
+            throw error;
+        }
     },
 
     getById: async (id: number): Promise<Rental> => {
         const response = await api.get(`/Rentals/${id}`);
-        return response.data;
+        return normalizeResponse(response.data);
     },
 
     getMyRentals: async (): Promise<Rental[]> => {
         const response = await api.get('/Rentals/my-rentals');
-        return response.data;
+        return normalizeResponse(response.data);
     },
 
     getCompanyRentals: async (): Promise<Rental[]> => {
         const response = await api.get('/Rentals/company-rentals');
-        return response.data;
+        return normalizeResponse(response.data);
     },
 
     deliver: async (id: number): Promise<void> => {

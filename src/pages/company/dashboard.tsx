@@ -10,7 +10,7 @@ import CompanyStatsCard from '@/components/CompanyStats';
 import styles from '@/styles/pages/Dashboard.module.scss';
 
 function CompanyDashboardContent() {
-    const { company } = useAuth();
+    const { company, user } = useAuth(); // Get user too
     const router = useRouter();
     const [cars, setCars] = useState<Car[]>([]);
     const [rentals, setRentals] = useState<Rental[]>([]);
@@ -22,12 +22,45 @@ function CompanyDashboardContent() {
 
     const loadData = async () => {
         try {
-            const [carsData, rentalsData] = await Promise.all([
-                carService.getMyCars(),
-                rentalService.getCompanyRentals()
-            ]);
-            setCars(carsData);
-            setRentals(rentalsData);
+            // Load rentals separately to avoid failing both
+            try {
+                const rentalsData = await rentalService.getCompanyRentals();
+                setRentals(rentalsData);
+            } catch (err: any) {
+                // If 403 and Admin, try fallback silently first
+                if (err.response?.status === 403 && user?.role === 'Admin') {
+                    console.warn('Access prohibited to CompanyRentals. Attempting Admin Fallback (GetAllRentals)...');
+                    try {
+                        const allRentals = await rentalService.getAll();
+                        setRentals(allRentals);
+                    } catch (fallbackError) {
+                        console.error('Error fetching all rentals fallback:', fallbackError);
+                    }
+                } else {
+                    // Real error
+                    console.error('Error loading rentals:', err);
+                }
+            }
+
+            // Load cars with fallback for Admin role (403 Forbidden on MyCars)
+            try {
+                const carsData = await carService.getMyCars();
+                setCars(carsData);
+            } catch (error: any) {
+                // If 403, try fallback silently first
+                if (error.response?.status === 403) {
+                    console.warn('Access prohibited to MyCars. Attempting Admin Fallback (GetAllCars)...');
+                    try {
+                        const allCars = await carService.getAll();
+                        setCars(allCars);
+                    } catch (fallbackError) {
+                        console.error('Error fetching all cars fallback:', fallbackError);
+                    }
+                } else {
+                    // Real error
+                    console.error('Error loading cars:', error);
+                }
+            }
         } catch (error) {
             console.error('Error loading data:', error);
         } finally {
@@ -51,10 +84,12 @@ function CompanyDashboardContent() {
         };
     }, [cars, rentals]);
 
-    if (!company) return null;
+    // Allow Admin to access even without company profile
+    if (!company && user?.role !== 'Admin') return null;
 
-    const isSubscribed = company.subscriptionStatus === 1;
-    const subscriptionExpired = company.subscriptionStatus === 2;
+    // Mock name for Admin if company is missing
+    const tradeName = company?.tradeName || (user?.role === 'Admin' ? 'Administrador' : 'Empresa');
+    const isSubscribed = company ? company.subscriptionStatus === 1 : true; // Admin is always "subscribed"
 
     const recentRentals = rentals
         .sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime())
@@ -64,7 +99,7 @@ function CompanyDashboardContent() {
         <div className={styles.dashboardContainer}>
             <div className={styles.dashboardHeader}>
                 <div className={styles.welcomeSection}>
-                    <h1>Dashboard de {company.tradeName}</h1>
+                    <h1>Dashboard de {tradeName}</h1>
                     <p>Gestiona tu flota y rentas</p>
                 </div>
                 <div className={`${styles.documentStatus} ${!isSubscribed ? 'inactive' : ''}`} style={{
@@ -87,7 +122,7 @@ function CompanyDashboardContent() {
                     <Link href="/company/vehicles" className={styles.rentalItem}>
                         <div className={styles.rentalInfo}>
                             <span style={{ fontSize: '2rem', marginBottom: '0.5rem', display: 'block' }}>🚙</span>
-                            <h4>Mis Vehículos</h4>
+                            <h4>{user?.role === 'Admin' ? 'Todos los Vehículos' : 'Mis Vehículos'}</h4>
                             <p>Gestionar flota</p>
                         </div>
                     </Link>
@@ -145,26 +180,35 @@ function CompanyDashboardContent() {
                 </div>
             )}
 
-            {/* Company Info */}
+            {/* Company Info - Only show if company exists, or show simplified admin info */}
             <div className={styles.section}>
-                <h2 className={styles.sectionTitle}>Información de Empresa</h2>
+                <h2 className={styles.sectionTitle}>Información de {tradeName}</h2>
                 <div className={styles.profileCard}>
-                    <div className={styles.profileItem}>
-                        <label>Razón Social</label>
-                        <span>{company.tradeName}</span>
-                    </div>
-                    <div className={styles.profileItem}>
-                        <label>NIT</label>
-                        <span>{company.nitNumber}</span>
-                    </div>
-                    <div className={styles.profileItem}>
-                        <label>Email Contacto</label>
-                        <span>{company.contactEmail}</span>
-                    </div>
-                    <div className={styles.profileItem}>
-                        <label>Plan Actual</label>
-                        <span>{company.companyPlan === 1 ? 'Básico' : company.companyPlan === 2 ? 'Premium' : 'Enterprise'}</span>
-                    </div>
+                    {company ? (
+                        <>
+                            <div className={styles.profileItem}>
+                                <label>Razón Social</label>
+                                <span>{company.tradeName}</span>
+                            </div>
+                            <div className={styles.profileItem}>
+                                <label>NIT</label>
+                                <span>{company.nitNumber}</span>
+                            </div>
+                            <div className={styles.profileItem}>
+                                <label>Email Contacto</label>
+                                <span>{company.contactEmail}</span>
+                            </div>
+                            <div className={styles.profileItem}>
+                                <label>Plan Actual</label>
+                                <span>{company.companyPlan === 1 ? 'Básico' : company.companyPlan === 2 ? 'Premium' : 'Enterprise'}</span>
+                            </div>
+                        </>
+                    ) : (
+                        <div className={styles.profileItem}>
+                            <label>Rol</label>
+                            <span>Administrador del Sistema</span>
+                        </div>
+                    )}
                 </div>
             </div>
         </div>

@@ -68,9 +68,8 @@ export default function RentalBookingModal({ vehicle, onClose, onSuccess }: Rent
 
             await rentalService.create({
                 carId: vehicle.id,
-                startDate: startDateTime.toISOString(),
-                estimatedEndDate: endDateTime.toISOString(),
-                estimatedHours,
+                startDate: startDateTime.toISOString().split('.')[0] + 'Z',
+                estimatedEndDate: endDateTime.toISOString().split('.')[0] + 'Z',
             });
 
             onSuccess();

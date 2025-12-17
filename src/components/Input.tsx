@@ -8,11 +8,15 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 }
 
 const Input = forwardRef<HTMLInputElement, InputProps>(
-    ({ label, error, fullWidth = false, className = '', ...props }, ref) => {
+    ({ label, error, fullWidth = false, className = '', id, ...props }, ref) => {
+        // Use provided id or fallback to name, or generate a random one if neither exists (though passing id/name is best)
+        const inputId = id || props.name || `input-${Math.random().toString(36).substr(2, 9)}`;
+
         return (
             <div className={`${styles.inputWrapper} ${fullWidth ? styles.fullWidth : ''}`}>
-                {label && <label className={styles.label}>{label}</label>}
+                {label && <label htmlFor={inputId} className={styles.label}>{label}</label>}
                 <input
+                    id={inputId}
                     ref={ref}
                     className={`${styles.input} ${error ? styles.error : ''} ${className}`}
                     {...props}

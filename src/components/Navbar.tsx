@@ -3,6 +3,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/router';
 import Image from 'next/image';
 import styles from '@/styles/components/Navbar.module.scss';
+import { CSSProperties } from 'react';
 
 export default function Navbar() {
     const { isAuthenticated, isClient, isCompany, logout, company, client, user, loading } = useAuth();
@@ -23,6 +24,8 @@ export default function Navbar() {
         return user?.email || 'Usuario';
     };
 
+    const logoStyle: CSSProperties = { width: '40px', height: 'auto' };
+
     // Don't render auth-dependent content while loading
     if (loading) {
         return (
@@ -35,6 +38,8 @@ export default function Navbar() {
                             width={40}
                             height={40}
                             className={styles.logoImage}
+                            style={logoStyle}
+                            priority
                         />
                         <span className={styles.logoText}>Carlend</span>
                     </Link>
@@ -58,6 +63,8 @@ export default function Navbar() {
                         width={40}
                         height={40}
                         className={styles.logoImage}
+                        style={logoStyle}
+                        priority
                     />
                     <span className={styles.logoText}>Carlend</span>
                 </Link>
@@ -88,8 +95,11 @@ export default function Navbar() {
                                     <Link href="/client/rentals" className={styles.navLink}>
                                         Mis Rentas
                                     </Link>
+                                    <Link href="/client/profile" className={styles.navLink}>
+                                        Mi Perfil
+                                    </Link>
                                     <Link href="/client/dashboard" className={styles.navLink}>
-                                        Mi Cuenta
+                                        Dashboard
                                     </Link>
                                 </>
                             )}

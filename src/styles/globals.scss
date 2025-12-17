@@ -62,6 +62,15 @@
   --transition-fast: 150ms ease-in-out;
   --transition-base: 200ms ease-in-out;
   --transition-slow: 300ms ease-in-out;
+
+  /* Theme mappings */
+  --background-color: var(--navy);
+  --card-bg: rgba(30, 41, 59, 0.7);
+  --text-primary: var(--white);
+  --text-secondary: var(--gray);
+  --border-color: rgba(255, 255, 255, 0.1);
+  --bg-secondary: var(--navy-light);
+  --text-color: var(--gray-lighter);
 }
 
 * {

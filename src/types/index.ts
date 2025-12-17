@@ -164,7 +164,6 @@ export interface CreateRentalRequest {
     carId: number;
     startDate: string;
     estimatedEndDate: string;
-    estimatedHours: number;
 }
 
 export interface CancelRentalRequest {
